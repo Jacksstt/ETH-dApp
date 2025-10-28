@@ -3,13 +3,50 @@ import "./App.css";
 import { ethers } from "ethers";
 import abi from "./utils/WavePortal.json";
 
+const ACCESS_TOKEN_ADDRESS = "0xYourTokenAddress";
+const TOKEN_ABI = ["function balanceOf(address) view returns (uint256)"];
+const BASE_MAINNET = "0x2105";
+const BASE_TESTNET = "0x14a33";
+
 const App = () => {
   const [currentAccount, setCurrentAccount] = useState("");
   const [messageValue, setMessageValue] = useState("");
   const [allWaves, setAllWaves] = useState([]);
+  const [hasAccess, setHasAccess] = useState(false);
   console.log("currentAccount: ", currentAccount);
   const contractAddress = "0x1F028b6fda403fd4965a8Bb83B4B70AD9C4d1057";
   const contractABI = abi.abi;
+
+  const checkAccess = async (account) => {
+    try {
+      const { ethereum } = window;
+      if (!ethereum || !account) return;
+      const provider = new ethers.providers.Web3Provider(ethereum);
+      const tokenContract = new ethers.Contract(
+        ACCESS_TOKEN_ADDRESS,
+        TOKEN_ABI,
+        provider,
+      );
+      const balance = await tokenContract.balanceOf(account);
+      setHasAccess(balance.gt(0));
+    } catch (error) {
+      console.log(error);
+      setHasAccess(false);
+    }
+  };
+
+  const switchNetwork = async (chainId) => {
+    const { ethereum } = window;
+    if (!ethereum) return;
+    try {
+      await ethereum.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId }],
+      });
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
   const getAllWaves = async () => {
     const { ethereum } = window;
@@ -21,7 +58,7 @@ const App = () => {
         const wavePortalContract = new ethers.Contract(
           contractAddress,
           contractABI,
-          signer
+          signer,
         );
 
         const waves = await wavePortalContract.getAllWaves();
@@ -64,7 +101,7 @@ const App = () => {
       const wavePortalContract = new ethers.Contract(
         contractAddress,
         contractABI,
-        signer
+        signer,
       );
       wavePortalContract.on("NewWave", onNewWave);
     }
@@ -90,6 +127,7 @@ const App = () => {
         const account = accounts[0];
         console.log("Found an authorized account: ", account);
         setCurrentAccount(account);
+        checkAccess(account);
       } else {
         console.log("No authorized account found");
       }
@@ -110,6 +148,7 @@ const App = () => {
       });
       console.log("Connected: ", accounts[0]);
       setCurrentAccount(accounts[0]);
+      checkAccess(accounts[0]);
     } catch (error) {
       console.log(error);
     }
@@ -124,13 +163,18 @@ const App = () => {
         const wavePortalContract = new ethers.Contract(
           contractAddress,
           contractABI,
-          signer
+          signer,
         );
         let count = await wavePortalContract.getTotalWaves();
         console.log("Retrieved total wave count...", count.toNumber());
 
-        let contractBalance = await provider.getBalance(wavePortalContract.address);
-        console.log("Contract balance:", ethers.utils.formatEther(contractBalance));
+        let contractBalance = await provider.getBalance(
+          wavePortalContract.address,
+        );
+        console.log(
+          "Contract balance:",
+          ethers.utils.formatEther(contractBalance),
+        );
 
         const waveTxn = await wavePortalContract.wave(messageValue, {
           gasLimit: 300000,
@@ -142,7 +186,7 @@ const App = () => {
         console.log("Retrieved total wave count...", count.toNumber());
 
         let contractBalance_post = await provider.getBalance(
-          wavePortalContract.address
+          wavePortalContract.address,
         );
 
         if (contractBalance_post.lt(contractBalance)) {
@@ -152,19 +196,25 @@ const App = () => {
         }
         console.log(
           "Contract balance after wave:",
-          ethers.utils.formatEther(contractBalance_post)
+          ethers.utils.formatEther(contractBalance_post),
         );
       } else {
         console.log("Ethereum object doesn't exist!");
       }
     } catch (error) {
-      console.log(error)
+      console.log(error);
     }
   };
 
   useEffect(() => {
     checkIfWalletIsConnected();
   }, []);
+
+  useEffect(() => {
+    if (currentAccount) {
+      checkAccess(currentAccount);
+    }
+  }, [currentAccount]);
 
   return (
     <div className="mainContainer">
@@ -186,7 +236,7 @@ const App = () => {
           </span>
         </div>
         <br />
-        { }
+        {}
         {!currentAccount && (
           <button className="waveButton" onClick={connectWallet}>
             Connect Wallet
@@ -197,14 +247,35 @@ const App = () => {
             Wallet Connected
           </button>
         )}
-        { }
         {currentAccount && (
+          <div style={{ marginTop: "8px" }}>
+            <button
+              className="waveButton"
+              onClick={() => switchNetwork(BASE_MAINNET)}
+            >
+              Switch to Base Mainnet
+            </button>
+            <button
+              className="waveButton"
+              onClick={() => switchNetwork(BASE_TESTNET)}
+            >
+              Switch to Base Testnet
+            </button>
+          </div>
+        )}
+        {}
+        {currentAccount && !hasAccess && (
+          <div style={{ margin: "16px", color: "red" }}>
+            Access requires holding the specified token.
+          </div>
+        )}
+        {currentAccount && hasAccess && (
           <button className="waveButton" onClick={wave}>
             Wave at Me
           </button>
         )}
-        { }
-        {currentAccount && (
+        {}
+        {currentAccount && hasAccess && (
           <textarea
             name="messageArea"
             placeholder="メッセージはこちら"
@@ -215,6 +286,7 @@ const App = () => {
           />
         )}
         {currentAccount &&
+          hasAccess &&
           allWaves
             .slice(0)
             .reverse()
